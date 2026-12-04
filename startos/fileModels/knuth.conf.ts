@@ -234,7 +234,7 @@ export const fullConfigSpec = sdk.InputSpec.of({
   torEnabled: sdk.Value.toggle({
     name: i18n('Tor Routing'),
     description: i18n(
-      'Prefer Tor for outbound peer connections when the Tor package is installed and running. Knuth does not yet expose SOCKS or onion command-line options, so this marks the Tor dependency and surfaces Tor health; publish an inbound onion address from the Peer interface instead.',
+      'Require the Tor package to be running and show its status on the service page. Knuth has no proxy setting, so this does not send its peer connections through Tor or hide your IP address from other nodes. To accept inbound connections over Tor, add an onion address to the Peer Interface.',
     ),
     default: false,
   }),

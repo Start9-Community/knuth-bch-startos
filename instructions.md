@@ -33,10 +33,6 @@ Your credentials are created when Knuth is installed and never change on their o
 
 **Leave Database Mode on Full Indexed** if you want Fulcrum or a block explorer to work. The other modes do not build the transaction index those services need, and switching back means syncing the chain again from the start.
 
-### Routing outbound traffic through Tor
-
-Install the Tor package, then turn on **Tor Routing** in **Node Settings**. This is for outbound connections to other nodes; to accept inbound connections over Tor, add an onion address to the **Peer Interface** instead — that works whether or not the toggle is on.
-
 ## Maintenance
 
 Knuth has to be stopped before any of these will run, and none of them can be undone.
@@ -52,3 +48,4 @@ Knuth has to be stopped before any of these will run, and none of them can be un
 - **Only 64-bit x86 servers can realistically run this.** Knuth is compiled for x86 only; on ARM or RISC-V hardware StartOS runs it through emulation, which is far too slow to sync mainnet.
 - **Your backup does not include the chain.** It keeps your settings and your JSON-RPC credentials, so a restored Knuth is configured correctly — but it has to sync the chain again from the beginning before it is useful.
 - **Knuth does not support I2P.** The I2P row on the service page is always shown as unavailable.
+- **Knuth cannot send its connections through Tor.** It has no proxy setting, so the nodes it connects to see your server's IP address whether or not **Tor Routing** is on in **Node Settings** — that toggle only requires the Tor package to be running and shows its status. To accept inbound connections over Tor, install Tor and add an onion address to the **Peer Interface**.

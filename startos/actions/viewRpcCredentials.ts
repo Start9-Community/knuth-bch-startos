@@ -37,7 +37,7 @@ export const viewRpcCredentials = sdk.Action.withoutInput(
       version: '1' as const,
       title: i18n('RPC Credentials'),
       message: i18n('JSON-RPC is listening on port ${port} (${network}).', {
-        port: rpcPort,
+        port: String(rpcPort),
         network,
       }),
       result: {

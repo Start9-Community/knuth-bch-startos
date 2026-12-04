@@ -341,7 +341,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
                     }
                     return {
                       message: i18n('Synced — block ${height} (${network})', {
-                        height: Math.max(blocks, headers),
+                        height: String(Math.max(blocks, headers)),
                         network: netLabel,
                       }),
                       result: 'success' as const,
@@ -385,7 +385,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
             }
             return {
               message: i18n('Synced — block ${height} (${network})', {
-                height: Math.max(heights.blocks, heights.headers),
+                height: String(Math.max(heights.blocks, heights.headers)),
                 network: netLabel,
               }),
               result: 'success' as const,
@@ -432,13 +432,13 @@ export const main = sdk.setupMain(async ({ effects }) => {
               return {
                 message: i18n(
                   'Only ${count} peer(s) connected — network connectivity may be limited',
-                  { count },
+                  { count: String(count) },
                 ),
                 result: 'loading' as const,
               }
             }
             return {
-              message: i18n('${count} peers', { count }),
+              message: i18n('${count} peers', { count: String(count) }),
               result: 'success' as const,
             }
           },
@@ -470,7 +470,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
             return {
               result: 'success' as const,
               message: i18n(
-                'Outbound only. Add an onion address to enable inbound.',
+                'Tor is running, but Knuth does not route its peer connections through it',
               ),
             }
           },
@@ -493,7 +493,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
           fn: () => ({
             result: 'success' as const,
             message: i18n(
-              'Outbound only. Publish an IP address to enable inbound.',
+              'Outbound peer connections use clearnet. Publish an IP address on the Peer Interface to accept inbound peers.',
             ),
           }),
         },

@@ -61,7 +61,6 @@ export const configure = sdk.Action.withInput(
       // Always-on settings — not exposed in UI
       'node.compact_blocks_high_bandwidth': true,
       'node.ds_proofs': true,
-      'node.relay_transactions': true,
       'node.block_latency_seconds': input.blockLatencySeconds,
       'db.db_mode': dbMode,
       'db.db_max_size': dbMaxSizeBytes,

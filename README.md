@@ -78,7 +78,7 @@ Two, and they hold different kinds of state.
 
 `kth.cfg` declares far more keys than any action exposes. The `[fork]` group and the protocol service bits are declared so that a hand-edited file **round-trips** through `merge` instead of being dropped — they are deliberately not offered in the UI, because overriding a consensus parameter forks the node off the real chain.
 
-**A hand edit survives, with two exceptions.** `rpc.bind` and `rpc.port` are re-asserted on every start when the JSON-RPC server is on, because kth must stay bound to loopback for the sidecar arrangement to hold; and `net.inbound_port`, `net.hosts_file`, and `db.directory` are rewritten whenever the network changes. Everything else is yours once set.
+**A hand edit survives, with three exceptions.** `rpc.bind` and `rpc.port` are re-asserted on every start when the JSON-RPC server is on, because kth must stay bound to loopback for the sidecar arrangement to hold; `net.inbound_port`, `net.hosts_file`, and `db.directory` are rewritten whenever the network changes; and saving **Node Settings** turns `node.compact_blocks_high_bandwidth` and `node.ds_proofs` back on and rewrites `rpc.user` and `rpc.password` from `store.json`. Everything else is yours once set.
 
 **A misspelled key fails silently.** kth calls `allow_config_extras()`, so an unrecognised key is ignored and the node runs on its own default with no warning. An _invalid value_ for a recognised key does the opposite and aborts startup with "illegal value" — which is why `log.statistics_server` and `net.self` are omitted rather than written blank, and why the 1.3.0 `db.db_mode` value rename needed a migration.
 
@@ -86,9 +86,9 @@ Two, and they hold different kinds of state.
 
 One, optional, and always declared so its card stays visible.
 
-| Dependency | Kind                                          | Why                                |
-| ---------- | --------------------------------------------- | ---------------------------------- |
-| `tor`      | `exists`, or `running` when Tor Routing is on | Outbound peer connections over Tor |
+| Dependency | Kind                                          | Why                                                                        |
+| ---------- | --------------------------------------------- | -------------------------------------------------------------------------- |
+| `tor`      | `exists`, or `running` when Tor Routing is on | Onion addresses for the peer interface; kth's own connections never use it |
 
 It is declared even when Tor Routing is off — as `exists` rather than `running` — because a dependency this package does not return is not listed at all, and the card is how a user discovers the option.
 
@@ -115,7 +115,7 @@ The JSON-RPC credential is generated at install and then left alone — updates 
 
 ## Actions
 
-Ten user-facing actions in four groups, plus one hidden. What follows is what the OS metadata cannot carry.
+Eleven user-facing actions in four groups, plus one hidden. What follows is what the OS metadata cannot carry.
 
 ### Configuration
 
@@ -129,7 +129,7 @@ Two Node Settings fields cost more than a restart. **Database Mode** decides whe
 
 **Generate RPC Credentials** rotates the single password kth supports — there is no second credential to fall back on, so every dependent breaks until it is updated. **Delete RPC Credentials** clears both fields; kth then falls back to a generated cookie file, so the node keeps working and only shared-password clients lose access. **RPC Credentials** is read-only and reports that the server is off rather than showing a credential that nothing is listening for.
 
-All three restart the node.
+Generate and Delete restart the node; RPC Credentials does not.
 
 ### Maintenance
 
@@ -143,7 +143,7 @@ All three require the service to be **stopped**, and none can be undone.
 
 ### Other
 
-**Node Info** is read-only and requires the service to be running. It reports the network, the peer port, and whether chain data exists.
+**Node Info** is read-only and requires the service to be running. It reports the network, the peer port, and whether chain data exists for that network.
 
 ### Hidden
 
@@ -186,7 +186,7 @@ So a backup holds `kth.cfg` and `store.json`: the configuration, the network sel
 1. **The exported JSON-RPC port is a compatibility sidecar, not kth.** It answers `getblock`, `getrawtransaction`, and `getblocktemplate` from the block store on disk, because kth 1.3.0's `fetch_block()` is a stub. Anything the sidecar does not implement is proxied to kth, and anything kth does not implement is absent.
 2. **Only x86_64 is native.** aarch64 and riscv64 run the amd64 image under emulation; the node works but is too slow to sync mainnet.
 3. **No I2P.** kth has no I2P support; the health row is a placeholder.
-4. **Tor is outbound-preference only.** kth exposes no SOCKS or onion command-line options, so the toggle marks the dependency and surfaces Tor's health rather than configuring a proxy. Inbound Tor is a StartOS onion address on the peer interface, which works regardless of the toggle.
+4. **Tor carries none of kth's traffic.** kth exposes no SOCKS or onion command-line options, so Tor Routing only switches the dependency to `running` and adds the Tor health row; outbound peer connections always use clearnet and show the server's IP address to every peer. Inbound Tor is an onion address the user adds to the peer interface, which works regardless of the toggle.
 5. **One JSON-RPC credential.** kth has a single `rpc.user`/`rpc.password` pair, not BCHN's multiple `rpcauth` entries, so rotating it breaks every dependent at once.
 6. **No in-place reindex.** kth's only chain-init flag builds a fresh database, so the repair action re-downloads rather than re-verifying.
 7. **The chain is not backed up.** Restoring gives you a configured node that must sync from genesis.

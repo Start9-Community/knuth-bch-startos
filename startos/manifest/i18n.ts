@@ -21,13 +21,13 @@ export const long = {
 
 export const torDescription = {
   en_US:
-    'Route outbound peer connections over Tor when Tor Routing is turned on in Node Settings.',
+    'Knuth cannot send its peer connections through Tor. Turning on Tor Routing in Node Settings only requires Tor to be running and shows its status. To accept inbound connections over Tor, add an onion address to the Peer Interface.',
   es_ES:
-    'Enrutar las conexiones salientes con pares a través de Tor cuando el enrutamiento por Tor esté activado en Ajustes del nodo.',
+    'Knuth no puede enviar sus conexiones con pares a través de Tor. Activar el enrutamiento por Tor en Ajustes del nodo solo exige que Tor esté en ejecución y muestra su estado. Para aceptar conexiones entrantes por Tor, añada una dirección onion a la interfaz de pares.',
   de_DE:
-    'Ausgehende Peer-Verbindungen über Tor leiten, wenn Tor-Routing in den Knoteneinstellungen eingeschaltet ist.',
+    'Knuth kann seine Peer-Verbindungen nicht über Tor leiten. Tor-Routing in den Knoteneinstellungen setzt nur voraus, dass Tor läuft, und zeigt seinen Status. Für eingehende Verbindungen über Tor füge der Peer-Schnittstelle eine Onion-Adresse hinzu.',
   pl_PL:
-    'Kieruj wychodzące połączenia z węzłami przez Tor, gdy trasowanie przez Tor jest włączone w Ustawieniach węzła.',
+    'Knuth nie może kierować swoich połączeń z węzłami przez Tor. Włączenie trasowania przez Tor w Ustawieniach węzła wymaga jedynie, aby Tor działał, i pokazuje jego stan. Aby przyjmować połączenia przychodzące przez Tor, dodaj adres onion do interfejsu węzłów.',
   fr_FR:
-    'Router les connexions sortantes vers les pairs via Tor lorsque le routage Tor est activé dans les Paramètres du nœud.',
+    "Knuth ne peut pas faire passer ses connexions aux pairs par Tor. Activer le routage Tor dans les Paramètres du nœud exige seulement que Tor soit en cours d'exécution et affiche son état. Pour accepter des connexions entrantes via Tor, ajoutez une adresse onion à l'interface pair-à-pair.",
 }

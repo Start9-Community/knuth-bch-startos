@@ -24,11 +24,11 @@ const dict = {
   'Tor routing is turned off': 19,
   'Tor is not installed': 20,
   'Tor is not running': 21,
-  'Outbound only. Add an onion address to enable inbound.': 22,
+  'Tor is running, but Knuth does not route its peer connections through it': 22,
   I2P: 23,
   'I2P is not supported by this package': 24,
   Clearnet: 25,
-  'Outbound only. Publish an IP address to enable inbound.': 26,
+  'Outbound peer connections use clearnet. Publish an IP address on the Peer Interface to accept inbound peers.': 26,
   'UTXO-Z Storage': 27,
   'The UTXO-Z capability is turned off in Node Settings': 28,
   'The UTXO-Z database is active': 29,
@@ -67,7 +67,7 @@ const dict = {
   'UTXO-Z Capability': 58,
   'Advertise UTXO-Z support to dependent services.': 59,
   'Tor Routing': 60,
-  'Prefer Tor for outbound peer connections when the Tor package is installed and running. Knuth does not yet expose SOCKS or onion command-line options, so this marks the Tor dependency and surfaces Tor health; publish an inbound onion address from the Peer interface instead.': 61,
+  'Require the Tor package to be running and show its status on the service page. Knuth has no proxy setting, so this does not send its peer connections through Tor or hide your IP address from other nodes. To accept inbound connections over Tor, add an onion address to the Peer Interface.': 61,
 
   // actions/configure.ts
   'Node Settings': 62,

@@ -1,7 +1,7 @@
 import { i18n } from '../i18n'
 import { sdk } from '../sdk'
 import { mainMounts } from '../mounts'
-import { rootDir, Network, networkPorts } from '../utils'
+import { networkDbDir, Network, networkPorts } from '../utils'
 import { storeJson } from '../fileModels/store.json'
 
 export const runtimeInfo = sdk.Action.withoutInput(
@@ -20,6 +20,7 @@ export const runtimeInfo = sdk.Action.withoutInput(
     const store = await storeJson.read().once()
     const network: Network = store?.network ?? 'mainnet'
     const { peer: peerPort } = networkPorts[network]
+    const dataDir = networkDbDir(network)
 
     return sdk.SubContainer.withTemp(
       effects,
@@ -30,10 +31,10 @@ export const runtimeInfo = sdk.Action.withoutInput(
         const lines: string[] = []
 
         lines.push(i18n('Network: ${network}', { network }))
-        lines.push(i18n('Peer port: ${port}', { port: peerPort }))
+        lines.push(i18n('Peer port: ${port}', { port: String(peerPort) }))
 
         // Check blockchain directory exists
-        const chainRes = await sub.exec(['test', '-d', `${rootDir}/blockchain`])
+        const chainRes = await sub.exec(['test', '-d', dataDir])
         lines.push(
           chainRes.exitCode === 0
             ? i18n('Blockchain data: present')
@@ -42,11 +43,7 @@ export const runtimeInfo = sdk.Action.withoutInput(
 
         // Count block files as a sync proxy
         const lsRes = await sub
-          .exec([
-            'sh',
-            '-c',
-            `ls ${rootDir}/blockchain/blocks/ 2>/dev/null | wc -l`,
-          ])
+          .exec(['sh', '-c', `ls ${dataDir}/blocks/ 2>/dev/null | wc -l`])
           .catch(() => null)
         if (lsRes?.exitCode === 0) {
           const count = lsRes.stdout.toString().trim()
