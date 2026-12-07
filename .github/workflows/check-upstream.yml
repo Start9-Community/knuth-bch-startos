@@ -11,6 +11,7 @@ permissions:
 
 jobs:
   check:
+    if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -26,11 +27,11 @@ jobs:
           LATEST=$(gh release view --repo k-nuth/kth --json tagName -q '.tagName' 2>/dev/null || echo "")
           if [ -z "$LATEST" ]; then echo "Could not fetch upstream version"; exit 0; fi
 
-          CURRENT=$(grep -E '^ARG KNUTH_VERSION=' Dockerfile | cut -d= -f2)
-          if [ "$LATEST" = "$CURRENT" ]; then echo "Already at $LATEST — no update"; exit 0; fi
-
-          echo "Updating $CURRENT -> $LATEST"
+          BEFORE=$(git rev-parse HEAD)
           bash scripts/auto-bump.sh "$LATEST"
-          # GITHUB_TOKEN pushes do not start Tag and Release.
+          if [ "$(git rev-parse HEAD)" = "$BEFORE" ]; then exit 0; fi
+
+          # GITHUB_TOKEN pushes do not trigger push workflows.
+          gh workflow run syncNext.yml
           gh workflow run tagAndRelease.yml
         shell: bash
