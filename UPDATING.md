@@ -1,16 +1,19 @@
-# Updating the upstream version
-
-This package builds **Knuth** (k-nuth/kth) from source using `Dockerfile.binary`.
-Upstream releases live at [github.com/k-nuth/kth](https://github.com/k-nuth/kth/releases).
+# Updating Knuth
 
 ## Determining the upstream version
 
-Check the latest tag on the [releases page](https://github.com/k-nuth/kth/releases).
-The current pin is `ARG KNUTH_VERSION=` in `Dockerfile.binary`.
+The daily workflow reports newer stable [Knuth releases](https://github.com/k-nuth/kth/releases). It does not change the package or publish new builds.
+
+`KNUTH_COMMIT` in `Dockerfile` selects the source this package compiles from the
+[Knuth integration fork](https://github.com/CyberAshven/kth). `KNUTH_VERSION` is the
+base Knuth version passed to the build without the leading `v`; it does not select
+the source.
 
 ## Applying the bump
 
-1. Update `ARG KNUTH_VERSION=v<new version>` in `Dockerfile.binary`.
-2. Add a new `startos/versions/v<X>.<Y>.<Z>.0.ts` file and update `startos/versions/index.ts` to set it as `current`.
-3. Update version references in `README.md` and `instructions.md`.
-4. Trigger the **Build Binary Image** workflow (`workflow_dispatch`) — Knuth compiles from source (30-60+ min) and then auto-triggers `tagAndRelease`.
+1. Review the new upstream release and the changes in the integration fork on top of it.
+2. Pin the reviewed fork commit in `KNUTH_COMMIT` and set `KNUTH_VERSION` to its base release.
+3. Preserve any migration in `startos/versions/current.ts` in a historical version, then write the new `current.ts` and its release notes. Update the README and instructions if behavior changes.
+4. Open a pull request. Tag and Release builds the package after it merges to `master`.
+
+`scripts/auto-bump.sh` cannot bump a fork-pinned build: changing only the advertised version would leave the binary unchanged.

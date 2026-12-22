@@ -1,13 +1,53 @@
 import { FileHelper, z } from '@start9labs/start-sdk'
 import { sdk } from '../sdk'
+import { i18n } from '../i18n'
 
-const iniNumber = z.union([z.string().transform(Number), z.number()])
+export const iniNumber = z
+  .union([z.string().transform(Number), z.number()])
+  .pipe(z.number().finite())
+
+const iniList = z
+  .union([z.string().transform((value) => [value]), z.array(z.string())])
+  .catch([])
+
+function flattenSections(
+  data: Record<string, unknown>,
+  prefix = '',
+): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(data).flatMap(([key, value]): [string, unknown][] => {
+      const name = prefix + key
+      if (Array.isArray(value) && value.length === 1) return [[name, value[0]]]
+      if (value && typeof value === 'object' && !Array.isArray(value)) {
+        return Object.entries(
+          flattenSections(value as Record<string, unknown>, `${name}.`),
+        )
+      }
+      return [[name, value]]
+    }),
+  )
+}
+
+// Knuth uses repeated keys without brackets and treats sections as prefixes.
+export function knuthIni<A extends Record<string, unknown>>(
+  schema: z.ZodType<A>,
+) {
+  return FileHelper.ini(
+    { base: sdk.volumes.main, subpath: 'kth.cfg' },
+    schema,
+    { bracketedArray: false },
+    { onRead: flattenSections, onWrite: (values) => values },
+  )
+}
 
 // Key names follow kth v1.3.0 (k-nuth/kth#515 shortened them: network.* -> net.*,
 // database.* -> db.*, blockchain.* -> chain.*, and relay_transactions moved to
 // [node]). kth calls allow_config_extras(), so stale keys are silently ignored
-// rather than rejected — a wrong name here fails quietly.
-export const shape = z.object({
+// rather than rejected — a wrong name here fails quietly. Checked against
+// kth v1.11.0 plus the optional features compiled into the package fork
+// (I2P, Neutrino/wallet and ZeroMQ).
+// looseObject: a key set by hand that is not modelled here survives a merge.
+export const shape = z.looseObject({
   // [log]
   'log.debug_file': z.string().catch('/data/debug.log'),
   'log.error_file': z.string().catch('/data/error.log'),
@@ -30,6 +70,13 @@ export const shape = z.object({
   // outside the StartOS volume. Pin it under /data (BCHN-style layout) so
   // bans/peers survive rebuilds and Delete Peer List works.
   'net.hosts_file': z.string().catch('/data/peers.dat'),
+  // Outbound SOCKS5 proxy (Tor), numeric IP:port. Absent disables proxying.
+  'net.proxy': z.string().optional(),
+  'net.proxy_randomize': z.boolean().catch(false),
+  // I2P peers through the i2pd SAM bridge, numeric IP:port. Absent disables I2P.
+  'net.i2psam': z.string().optional(),
+  'net.i2p_accept_incoming': z.boolean().catch(true),
+  'net.i2p_private_key_file': z.string().optional(),
 
   // [db]
   // Mainnet: /data/blockchain. Testnets: /data/<network> (same schema as
@@ -40,6 +87,7 @@ export const shape = z.object({
   'db.cache_capacity': iniNumber.catch(10000),
   // v1.3.0 accepts pruned|blocks|full (verified against the binary; the old
   // full_indexed/normal spellings are rejected with "illegal value").
+  // The stored format must match; block retention uses db.prune_keep_blocks.
   'db.db_mode': z.enum(['full', 'blocks', 'pruned']).catch('full'),
 
   // [net] peers/tuning — exposed via "RPC & Peers Settings" (BCHN parity).
@@ -61,15 +109,13 @@ export const shape = z.object({
   'net.services': iniNumber.optional(),
   'net.invalid_services': iniNumber.optional(),
   'net.identifier': iniNumber.optional(),
-  'net.use_ipv6': z.boolean().catch(false),
+  'net.use_ipv6': z.boolean().catch(true),
   // Advertised public address. Endpoint-valued — omit rather than write blank.
   'net.self': z.string().optional(),
-  // List-valued options. kth accepts these repeated; FileHelper.ini round-trips
-  // arrays, and an empty array simply writes no entry.
-  'net.peer': z.array(z.string()).catch([]),
-  'net.seed': z.array(z.string()).catch([]),
-  'net.blacklist': z.array(z.string()).catch([]),
-  'net.user_agent_blacklist': z.array(z.string()).catch([]),
+  'net.peer': iniList,
+  'net.seed': iniList,
+  'net.blacklist': iniList,
+  'net.user_agent_blacklist': iniList,
 
   // [chain]
   'chain.cores': iniNumber.catch(0),
@@ -77,7 +123,7 @@ export const shape = z.object({
   'chain.reorganization_limit': iniNumber.catch(256),
   'chain.gbt_template_refresh_seconds': iniNumber.catch(5),
   'chain.fix_checkpoints': z.boolean().catch(true),
-  'chain.checkpoint': z.array(z.string()).catch([]),
+  'chain.checkpoint': iniList,
 
   // [fork] — consensus activation parameters. Deliberately NOT exposed in any
   // action: kth derives correct values per network, and overriding them would
@@ -88,6 +134,9 @@ export const shape = z.object({
   'fork.asert_half_life': iniNumber.optional(),
   'fork.leibniz_activation_time': iniNumber.optional(),
   'fork.cantor_activation_time': iniNumber.optional(),
+  // kth v1.10.0. Unscheduled on every network by default; kth refuses to start
+  // with a date, as the official build lacks the hybrid_signatures option.
+  'fork.peano_activation_time': iniNumber.optional(),
 
   // [db] mempool/reorg pool — "Mempool & Block Policy"
   'db.reorg_pool_limit': iniNumber.catch(100),
@@ -99,13 +148,20 @@ export const shape = z.object({
   'node.relay_transactions': z.boolean().catch(true),
   'node.block_latency_seconds': iniNumber.catch(60),
   'node.notify_limit_hours': iniNumber.catch(24),
-  // kth takes these as FLOAT (satoshis per byte / per sigop).
-  'node.byte_fee_satoshis': z.union([z.string().transform(Number), z.number()]).catch(1),
-  'node.sigop_fee_satoshis': z.union([z.string().transform(Number), z.number()]).catch(100),
-  'node.minimum_output_satoshis': iniNumber.catch(546),
+  // kth takes these as FLOAT (satoshis per byte / per sigop). Both defaults
+  // are kth's own for BCH: 1 sat/byte, and no fee per sigop (BCH bounds
+  // signature work with the SigChecks limits, as BCHN does).
+  'node.byte_fee_satoshis': iniNumber.catch(1),
+  'node.sigop_fee_satoshis': iniNumber.catch(0),
+  // kth's own BCH default: no output value is refused as dust.
+  'node.minimum_output_satoshis': iniNumber.catch(0),
   // Display mode: tui | log | daemon. Must stay "log" under StartOS — the TUI
   // expects a terminal and would break log capture.
   'node.display': z.enum(['tui', 'log', 'daemon']).catch('log'),
+  // Local Electrum listener compiled in with the wallet option. Loopback only
+  // (127.0.0.0/8 or [::1]); absent turns it off. Refused on a pruning node.
+  'node.wallet_electrum': z.string().optional(),
+  'node.wallet_birthday': iniNumber.catch(0),
 
   // [fork] BIP activation toggles — consensus, never exposed (see note below).
   'fork.bip16': z.boolean().optional(),
@@ -121,32 +177,43 @@ export const shape = z.object({
   // [rpc] — added in kth v1.3.0. The server is also gated at compile time behind
   // the `rpc` conan option; rpc.enabled only works on a binary built with it.
   'rpc.enabled': z.boolean().catch(false),
-  'rpc.bind': z.string().catch('0.0.0.0'),
+  'rpc.bind': z.string().catch('::'),
   'rpc.port': iniNumber.catch(8332),
   'rpc.user': z.string().catch(''),
   'rpc.password': z.string().catch(''),
   'rpc.gbt_cache_size': iniNumber.catch(10),
   'rpc.gbt_store_time': iniNumber.catch(3600),
+
+  // [sv2] — the Stratum V2 Template Provider, compiled in with the sv2 Conan
+  // option. main writes all three on every start from store.json.
+  'sv2.enabled': z.boolean().catch(false),
+  'sv2.bind': z.string().optional(),
+  'sv2.port': iniNumber.optional(),
+
+  // [zmq] — BCHN-compatible ZeroMQ notifications, compiled in with the zmq
+  // Conan option. main writes the four topic addresses from store.json.
+  'zmq.pubhashblock': z.string().optional(),
+  'zmq.pubrawblock': z.string().optional(),
+  'zmq.pubhashtx': z.string().optional(),
+  'zmq.pubrawtx': z.string().optional(),
+  'zmq.pubhashblockhwm': iniNumber.optional(),
+  'zmq.pubrawblockhwm': iniNumber.optional(),
+  'zmq.pubhashtxhwm': iniNumber.optional(),
+  'zmq.pubrawtxhwm': iniNumber.optional(),
 })
 
-export const knuthConf = FileHelper.ini(
-  {
-    base: sdk.volumes.main,
-    subpath: 'kth.cfg',
-  },
-  shape,
-)
+export const knuthConf = knuthIni(shape)
 
 // Config spec for user-facing settings
 export const fullConfigSpec = sdk.InputSpec.of({
   verboseLogging: sdk.Value.toggle({
-    name: 'Verbose Logging',
-    description: 'Enable verbose debug logging.',
+    name: i18n('Verbose Logging'),
+    description: i18n('Enable verbose debug logging.'),
     default: false,
   }),
   outboundConnections: sdk.Value.number({
-    name: 'Outbound Connections',
-    description: 'Target number of outbound peer connections.',
+    name: i18n('Outbound Connections'),
+    description: i18n('Target number of outbound peer connections.'),
     required: true,
     default: 8,
     min: 0,
@@ -155,8 +222,8 @@ export const fullConfigSpec = sdk.InputSpec.of({
     units: null,
   }),
   inboundConnections: sdk.Value.number({
-    name: 'Inbound Connections',
-    description: 'Target number of inbound peer connections.',
+    name: i18n('Inbound Connections'),
+    description: i18n('Target number of inbound peer connections.'),
     required: true,
     default: 32,
     min: 0,
@@ -165,8 +232,8 @@ export const fullConfigSpec = sdk.InputSpec.of({
     units: null,
   }),
   blockLatencySeconds: sdk.Value.number({
-    name: 'Block Latency Seconds',
-    description: 'Block processing latency threshold used by the node.',
+    name: i18n('Block Latency Seconds'),
+    description: i18n('Block processing latency threshold used by the node.'),
     required: true,
     default: 60,
     min: 1,
@@ -175,23 +242,25 @@ export const fullConfigSpec = sdk.InputSpec.of({
     units: 'seconds',
   }),
   databaseMode: sdk.Value.select({
-    name: 'Database Mode',
-    description:
-      'Controls the indexing level of the Knuth blockchain database. ' +
-      'Full Indexed is required for Fulcrum and BCH Explorer to work.',
-    warning:
-      'Switching from Full Indexed to Pruned will prevent Fulcrum and BCH Explorer from connecting.',
+    name: i18n('Database Format'),
+    description: i18n(
+      'Selects the internal database format. Does not change which block files Knuth keeps.',
+    ),
+    warning: i18n(
+      'Stop Knuth before changing the format. Rebuild each existing network database before using that network again.',
+    ),
     default: 'full',
     values: {
-      full: 'Full Indexed (required for Fulcrum and BCH Explorer)',
-      blocks:       'Blocks (standard node, no full tx index)',
-      pruned:       'Pruned (saves disk space, incompatible with Fulcrum and BCH Explorer)',
+      full: i18n('Full'),
+      blocks: i18n('Blocks'),
+      pruned: i18n('Pruned'),
     },
   }),
   dbMaxSize: sdk.Value.number({
-    name: 'Max Database Size',
-    description:
-      'Maximum blockchain database size in GB. Only applies when Database Mode is set to Pruned.',
+    name: i18n('Internal Database Limit'),
+    description: i18n(
+      'Internal database size limit in GB for the Pruned format. Does not limit the size of the block files.',
+    ),
     warning: null,
     required: false,
     default: null,
@@ -202,33 +271,52 @@ export const fullConfigSpec = sdk.InputSpec.of({
     placeholder: '600',
   }),
   rpcEnabled: sdk.Value.toggle({
-    name: 'JSON-RPC Server',
-    description:
-      'Expose the Bitcoin-Cash-compatible JSON-RPC interface (added in Knuth v1.3.0). ' +
-      'Required by mining pools for getblocktemplatelight/submitblocklight. ' +
-      'Credentials are generated automatically — see the RPC Credentials action.',
+    name: i18n('JSON-RPC Server'),
+    description: i18n(
+      'Expose the Bitcoin-Cash-compatible JSON-RPC interface (added in Knuth v1.3.0). Required by mining pools for getblocktemplatelight/submitblocklight. Credentials are generated automatically — see the RPC Credentials action.',
+    ),
     default: false,
   }),
   ipcEnabled: sdk.Value.toggle({
-    name: 'IPC (C-API) Capability',
-    description:
+    name: i18n('IPC (C-API) Capability'),
+    description: i18n(
       'Expose Knuth IPC/C-API capability for compatibility checks in dependent services.',
+    ),
     default: true,
   }),
   utxozEnabled: sdk.Value.toggle({
-    name: 'UTXOZ Capability',
-    description:
+    name: i18n('UTXOZ Capability'),
+    description: i18n(
       'Expose UTXOZ support capability for compatibility checks in dependent services.',
+    ),
     default: true,
   }),
+  sv2Enabled: sdk.Value.toggle({
+    name: i18n('Stratum V2 Template Provider'),
+    description: i18n(
+      'Serve block templates to Stratum V2 pools and job declarators (Template Distribution Protocol) on port 3335. Knuth serves it unencrypted, so use it only on a network you trust.',
+    ),
+    default: false,
+  }),
+  zmqEnabled: sdk.Value.toggle({
+    name: i18n('ZeroMQ Notifications'),
+    description: i18n(
+      'Publish new block tips and transactions over ZeroMQ (BCHN-compatible topics) for local indexers and pools on the internal bridge ports 28336 (blocks) and 28337 (transactions). Not exposed on the LAN.',
+    ),
+    default: false,
+  }),
   torEnabled: sdk.Value.toggle({
-    name: 'Tor Routing',
-    description:
-      'Prefer Tor for outbound peer connections when the Tor package is installed ' +
-      'and running (same optional dependency pattern as BCHN/BCHD/Flowee). ' +
-      'Knuth does not yet expose SOCKS/onion CLI flags equivalent to BCHN; this ' +
-      'toggle marks the Tor dependency and surfaces Tor health. Inbound .onion ' +
-      'is published via StartOS Interfaces → Peer → Add Onion Service.',
+    name: i18n('Tor Routing'),
+    description: i18n(
+      'Route outbound IP and onion peers through Tor without a direct fallback. Inbound TCP peers are disabled. I2P peers use I2Pd separately.',
+    ),
+    default: false,
+  }),
+  i2pEnabled: sdk.Value.toggle({
+    name: i18n('I2P Routing'),
+    description: i18n(
+      'Connect to BCH peers over I2P through the I2Pd package’s SAM bridge. Requires the I2Pd service; Knuth creates a destination and logs its .b32.i2p address when incoming I2P is enabled.',
+    ),
     default: false,
   }),
 })

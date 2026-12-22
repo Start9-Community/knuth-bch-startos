@@ -7,47 +7,23 @@ if [ -z "$DISPATCHED_TAG" ]; then
   exit 1
 fi
 
-# Knuth tags as v0.83.0 — strip leading v for Start9 version
-CLEAN_TAG="${DISPATCHED_TAG#v}"
-
-CURRENT_VAR=$(grep -E '^[[:space:]]*current:' startos/versions/index.ts | head -1 \
-  | sed -E 's/.*current:[[:space:]]*([A-Za-z0-9_]+).*/\1/')
-VERSION_FILE_BASE=$(echo "$CURRENT_VAR" | sed -E 's/^v_//; s/_/./g')
-CURRENT_VERSION=$(grep -E "version:[[:space:]]*'" "startos/versions/v${VERSION_FILE_BASE}.ts" \
-  | head -1 | sed -E "s/.*version:[[:space:]]*'([^']+)'.*/\1/")
-CURRENT_UPSTREAM="${CURRENT_VERSION%%:*}"
-
-if [ "$CURRENT_UPSTREAM" = "$CLEAN_TAG" ]; then
-  echo "Already at $CLEAN_TAG — no bump needed"
+NEW_VERSION=$(python3 scripts/update_version.py --check "$DISPATCHED_TAG")
+if [ -z "$NEW_VERSION" ]; then
+  echo "Already at ${DISPATCHED_TAG#v} or newer — no bump needed"
   exit 0
 fi
-echo "Bumping $CURRENT_UPSTREAM -> $CLEAN_TAG"
 
-TAG_VAR="v_$(echo "$CLEAN_TAG" | tr '.' '_')_0"
-NEW_VERSION="${CLEAN_TAG}:0"
-NEW_FILE="startos/versions/v${CLEAN_TAG}.0.ts"
+# The version is only a label while KNUTH_COMMIT pins the source: a bump would
+# publish the old code under the new number. Rebase the pinned branch and move
+# both by hand.
+if grep -q '^ARG KNUTH_COMMIT=' Dockerfile; then
+  echo "::error::Knuth $DISPATCHED_TAG is out, but the Dockerfile pins KNUTH_COMMIT. Move the pin and the version by hand." >&2
+  exit 1
+fi
 
-cat > "$NEW_FILE" <<EOF
-import { VersionInfo } from '@start9labs/start-sdk'
+# A release tag can appear before its binary/image is usable. Validate before
+# either package pin is edited or committed; failed checks retry next schedule.
+bash scripts/check-upstream-image.sh "$DISPATCHED_TAG"
+python3 scripts/update_version.py "$DISPATCHED_TAG" >/dev/null
 
-export const ${TAG_VAR} = VersionInfo.of({
-  version: '${NEW_VERSION}',
-  releaseNotes: 'Upstream ${DISPATCHED_TAG}.',
-  migrations: {
-    up: async ({ effects }) => {},
-    down: async ({ effects }) => {},
-  },
-})
-EOF
-
-sed -i "s|^ARG KNUTH_VERSION=.*|ARG KNUTH_VERSION=${DISPATCHED_TAG}|" Dockerfile
-sed -i "1a import { ${TAG_VAR} } from './v${CLEAN_TAG}.0'" startos/versions/index.ts
-sed -i "s/current: ${CURRENT_VAR}/current: ${TAG_VAR}/" startos/versions/index.ts
-sed -i "s/other: \[/other: [${CURRENT_VAR}, /" startos/versions/index.ts
-
-git config user.name "github-actions[bot]"
-git config user.email "github-actions[bot]@users.noreply.github.com"
-git add startos/versions/index.ts "$NEW_FILE" Dockerfile
-git commit -m "feat: auto-bump to upstream ${DISPATCHED_TAG} (v${NEW_VERSION})"
-git push origin master
-echo "Version bump committed"
+echo "Prepared $NEW_VERSION for review"
